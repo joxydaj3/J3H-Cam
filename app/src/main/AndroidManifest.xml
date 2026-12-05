@@ -5,7 +5,8 @@
         android:minSdkVersion="19"
         android:targetSdkVersion="28" />
 
-    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
+    <uses-permission
+        android:name="android.permission.READ_EXTERNAL_STORAGE" />
 
     <application
         android:label="J3H Cam"
@@ -17,6 +18,13 @@
             android:label="J3H Cam"
             android:exported="true">
 
+            <!-- Abrir normalmente pelo menu do telefone -->
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+            <!-- Receber pedidos de seleção de imagens -->
             <intent-filter>
                 <action android:name="android.intent.action.GET_CONTENT" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -30,6 +38,7 @@
                 <data android:mimeType="image/*" />
             </intent-filter>
 
+            <!-- Aparecer como alternativa à câmera -->
             <intent-filter>
                 <action android:name="android.media.action.IMAGE_CAPTURE" />
                 <category android:name="android.intent.category.DEFAULT" />
