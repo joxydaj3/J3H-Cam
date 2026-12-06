@@ -10,6 +10,7 @@
 
     <application
         android:label="J3H Cam"
+        android:icon="@drawable/ic_launcher"
         android:allowBackup="false"
         android:theme="@android:style/Theme.Holo.Light.NoActionBar">
 
