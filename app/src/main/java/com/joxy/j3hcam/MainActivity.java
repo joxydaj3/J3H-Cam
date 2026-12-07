@@ -762,4 +762,509 @@ public class MainActivity extends Activity
             return;
         }
 
-        Uri saved
+        Uri savedUri = saveToGallery(data);
+
+        releaseCamera();
+        cameraScreen = false;
+
+        if (savedUri != null) {
+            showSavedPhoto(savedUri);
+        } else {
+
+            showHome();
+
+            Toast.makeText(
+                    this,
+                    "Não foi possível guardar a fotografia.",
+                    Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void finishOrRestartPreview() {
+
+        if (captureRequest) {
+
+            cancelRequestIfNeeded();
+
+        } else {
+
+            takingPicture = false;
+
+            if (camera != null) {
+                try {
+                    camera.startPreview();
+                } catch (Exception ignored) {
+                }
+            }
+
+            if (shutterButton != null) {
+                shutterButton.setEnabled(true);
+            }
+        }
+    }
+
+    private boolean writeBytesToUri(
+            byte[] bytes,
+            Uri destination) {
+
+        OutputStream out = null;
+
+        try {
+
+            out = getContentResolver().openOutputStream(
+                    destination,
+                    "w");
+
+            if (out == null) return false;
+
+            out.write(bytes);
+            out.flush();
+
+            return true;
+
+        } catch (Exception e) {
+
+            return false;
+
+        } finally {
+
+            try {
+                if (out != null) out.close();
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    private Uri saveToGallery(byte[] bytes) {
+
+        Uri uri = null;
+        OutputStream out = null;
+
+        try {
+
+            String stamp =
+                    new SimpleDateFormat(
+                            "yyyyMMdd_HHmmss",
+                            Locale.US).format(new Date());
+
+            ContentValues values = new ContentValues();
+
+            values.put(
+                    MediaStore.Images.Media.TITLE,
+                    "J3H_" + stamp);
+
+            values.put(
+                    MediaStore.Images.Media.DISPLAY_NAME,
+                    "J3H_" + stamp + ".jpg");
+
+            values.put(
+                    MediaStore.Images.Media.MIME_TYPE,
+                    "image/jpeg");
+
+            values.put(
+                    MediaStore.Images.Media.DATE_ADDED,
+                    System.currentTimeMillis() / 1000L);
+
+            if (Build.VERSION.SDK_INT >= 29) {
+
+                values.put(
+                        MediaStore.Images.Media.RELATIVE_PATH,
+                        Environment.DIRECTORY_PICTURES + "/J3H Cam");
+            }
+
+            uri = getContentResolver().insert(
+                    MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                    values);
+
+            if (uri == null) return null;
+
+            out = getContentResolver().openOutputStream(uri);
+
+            if (out == null) return null;
+
+            out.write(bytes);
+            out.flush();
+
+            return uri;
+
+        } catch (Exception e) {
+
+            if (uri != null) {
+                try {
+                    getContentResolver().delete(uri, null, null);
+                } catch (Exception ignored) {
+                }
+            }
+
+            return null;
+
+        } finally {
+
+            try {
+                if (out != null) out.close();
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    private Bitmap makeThumbnail(byte[] bytes) {
+
+        BitmapFactory.Options options =
+                new BitmapFactory.Options();
+
+        options.inSampleSize = 4;
+
+        return BitmapFactory.decodeByteArray(
+                bytes,
+                0,
+                bytes.length,
+                options);
+    }
+
+    private void openGallery() {
+
+        try {
+
+            Intent intent =
+                    new Intent(Intent.ACTION_OPEN_DOCUMENT);
+
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("image/*");
+
+            startActivityForResult(
+                    intent,
+                    REQ_PICK_IMAGE);
+
+        } catch (Exception e) {
+
+            try {
+
+                Intent fallback =
+                        new Intent(Intent.ACTION_GET_CONTENT);
+
+                fallback.setType("image/*");
+
+                startActivityForResult(
+                        fallback,
+                        REQ_PICK_IMAGE);
+
+            } catch (Exception ex) {
+
+                Toast.makeText(
+                        this,
+                        "Não foi possível abrir a galeria do dispositivo.",
+                        Toast.LENGTH_LONG).show();
+
+                cancelRequestIfNeeded();
+            }
+        }
+    }
+
+    @Override
+    protected void onActivityResult(
+            int requestCode,
+            int resultCode,
+            Intent data) {
+
+        super.onActivityResult(
+                requestCode,
+                resultCode,
+                data);
+
+        if (requestCode != REQ_PICK_IMAGE) return;
+
+        if (resultCode == RESULT_OK &&
+                data != null &&
+                data.getData() != null) {
+
+            Uri selected = data.getData();
+
+            if (captureRequest) {
+
+                if (outputUri != null) {
+
+                    if (copyUri(selected, outputUri)) {
+                        setResult(RESULT_OK);
+                    } else {
+
+                        setResult(RESULT_CANCELED);
+
+                        Toast.makeText(
+                                this,
+                                "Não foi possível copiar a fotografia para o mBCCS.",
+                                Toast.LENGTH_LONG).show();
+                    }
+
+                    finish();
+
+                } else {
+
+                    Intent result = new Intent();
+
+                    result.setDataAndType(
+                            selected,
+                            "image/*");
+
+                    result.addFlags(
+                            Intent.FLAG_GRANT_READ_URI_PERMISSION);
+
+                    result.setClipData(
+                            ClipData.newUri(
+                                    getContentResolver(),
+                                    "J3H Cam selection",
+                                    selected));
+
+                    setResult(RESULT_OK, result);
+                    finish();
+                }
+
+            } else if (pickerRequest) {
+
+                Intent result = new Intent();
+
+                result.setDataAndType(
+                        selected,
+                        "image/*");
+
+                result.addFlags(
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION);
+
+                result.setClipData(
+                        ClipData.newUri(
+                                getContentResolver(),
+                                "J3H Cam selection",
+                                selected));
+
+                setResult(RESULT_OK, result);
+                finish();
+
+            } else {
+
+                showSavedPhoto(selected);
+            }
+
+        } else {
+
+            if (captureRequest || pickerRequest) {
+
+                cancelRequestIfNeeded();
+
+            } else if (cameraScreen &&
+                    surfaceHolder != null &&
+                    surfaceHolder.getSurface().isValid()) {
+
+                openCamera();
+
+            } else {
+
+                showHome();
+            }
+        }
+    }
+
+    private boolean copyUri(
+            Uri source,
+            Uri destination) {
+
+        InputStream in = null;
+        OutputStream out = null;
+
+        try {
+
+            in = getContentResolver().openInputStream(source);
+
+            out = getContentResolver().openOutputStream(
+                    destination,
+                    "w");
+
+            if (in == null || out == null) return false;
+
+            byte[] buffer = new byte[16384];
+
+            int count;
+
+            while ((count = in.read(buffer)) != -1) {
+                out.write(buffer, 0, count);
+            }
+
+            out.flush();
+
+            return true;
+
+        } catch (Exception e) {
+
+            return false;
+
+        } finally {
+
+            try {
+                if (in != null) in.close();
+            } catch (Exception ignored) {
+            }
+
+            try {
+                if (out != null) out.close();
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    private void showSavedPhoto(Uri uri) {
+
+        cameraScreen = false;
+
+        releaseCamera();
+        prepareRoot();
+
+        root.addView(
+                makeText("FOTOGRAFIA DISPONÍVEL", 20));
+
+        ImageView image = new ImageView(this);
+
+        image.setImageURI(uri);
+        image.setAdjustViewBounds(true);
+        image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+
+        root.addView(
+                image,
+                new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        0,
+                        1f));
+
+        Button back =
+                makeButton("VOLTAR AO INÍCIO");
+
+        root.addView(back);
+
+        back.setOnClickListener(v -> showHome());
+    }
+
+    private void showCameraError(String message) {
+
+        if (statusText != null) {
+            statusText.setText(message);
+        }
+
+        Toast.makeText(
+                this,
+                message,
+                Toast.LENGTH_LONG).show();
+    }
+
+    private void cancelRequestIfNeeded() {
+
+        if (captureRequest || pickerRequest) {
+
+            setResult(RESULT_CANCELED);
+            finish();
+        }
+    }
+
+    private void releaseCamera() {
+
+        if (camera != null) {
+
+            try {
+                camera.stopPreview();
+            } catch (Exception ignored) {
+            }
+
+            try {
+                camera.setPreviewCallback(null);
+            } catch (Exception ignored) {
+            }
+
+            try {
+                camera.release();
+            } catch (Exception ignored) {
+            }
+
+            camera = null;
+        }
+    }
+
+    private void showIntegration() {
+
+        prepareRoot();
+
+        root.addView(
+                makeText("J3H INTEGRATION ENGINE 4.0", 21));
+
+        root.addView(
+                makeText(
+                        "IMAGE_CAPTURE: SUPORTADO\n\n" +
+                        "EXTRA_OUTPUT: GRAVA DIRETAMENTE NO DESTINO DA OUTRA APLICAÇÃO\n\n" +
+                        "GALERIA: PODE ENVIAR UMA FOTOGRAFIA JÁ GUARDADA\n\n" +
+                        "GET_CONTENT / PICK: SUPORTADOS\n\n" +
+                        "ROOT: NÃO NECESSÁRIO\n\n" +
+                        "O ANDROID AINDA EXIGE QUE O UTILIZADOR ESCOLHA O J3H CAM QUANDO EXISTIREM OUTRAS APLICAÇÕES DE CÂMERA.",
+                        14));
+
+        Button back = makeButton("VOLTAR");
+
+        root.addView(back);
+
+        back.setOnClickListener(v -> showHome());
+    }
+
+    private void showHelp() {
+
+        new AlertDialog.Builder(this)
+                .setTitle("COMO UTILIZAR")
+                .setMessage(
+                        "1. Abra o J3H Cam para fotografar ou escolher uma imagem guardada.\n\n" +
+                        "2. Quando o mBCCS pedir uma fotografia, escolha J3H Cam na lista de aplicações.\n\n" +
+                        "3. No J3H Cam, fotografe ou toque em GALERIA para escolher uma imagem existente.\n\n" +
+                        "4. A imagem será gravada no endereço que o mBCCS forneceu. O mBCCS continua a fazer o recorte, OCR e envio.\n\n" +
+                        "IMPORTANTE: o J3H Cam não consegue obrigar o Android ou o mBCCS a escolhê-lo. A escolha depende das opções de aplicações e permissões do Android.")
+                .setPositiveButton("OK", null)
+                .show();
+    }
+
+    private void shareApp() {
+
+        Intent send = new Intent(Intent.ACTION_SEND);
+
+        send.setType("text/plain");
+
+        send.putExtra(
+                Intent.EXTRA_TEXT,
+                "J3H Cam 4.0\nhttps://github.com/joxydaj3/J3H-Cam");
+
+        startActivity(
+                Intent.createChooser(
+                        send,
+                        "Partilhar J3H Cam"));
+    }
+
+    @Override
+    protected void onPause() {
+
+        super.onPause();
+
+        releaseCamera();
+    }
+
+    @Override
+    protected void onResume() {
+
+        super.onResume();
+
+        if (cameraScreen &&
+                surfaceHolder != null &&
+                surfaceHolder.getSurface() != null &&
+                surfaceHolder.getSurface().isValid()) {
+
+            openCamera();
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+
+        releaseCamera();
+
+        super.onDestroy();
+    }
+}
